@@ -49,6 +49,7 @@ from src.splits import assert_split_integrity  # noqa: E402
 
 
 RESULTS = Path("results")
+SUMMARY = RESULTS / "summary"
 RUNS = RESULTS / "gnn_runs"
 CACHE = Path("cache")
 METHODS = {
@@ -255,6 +256,7 @@ def _rebuild_metrics() -> pd.DataFrame:
                     }
                 )
     frame = pd.DataFrame(rows)
+    SUMMARY.mkdir(parents=True, exist_ok=True)
     frame.to_csv(RESULTS / "gnn_metrics.csv", index=False)
     elapsed = np.asarray([record["elapsed_seconds"] for record in summaries], dtype=float)
     completion = {
@@ -265,7 +267,7 @@ def _rebuild_metrics() -> pd.DataFrame:
         "elapsed_seconds_mean": float(elapsed.mean()) if len(elapsed) else 0.0,
         "elapsed_seconds_max": float(elapsed.max()) if len(elapsed) else 0.0,
     }
-    (RESULTS / "gnn_completion_summary.json").write_text(
+    (SUMMARY / "gnn_completion_summary.json").write_text(
         json.dumps(completion, indent=2), encoding="utf-8"
     )
     return frame
@@ -309,7 +311,7 @@ def analyze(frame: pd.DataFrame) -> None:
         .agg(mean=("value", "mean"), sd=("value", "std"), n=("value", "count"),
              parameter_count=("parameter_count", "first"))
     )
-    summary.to_csv(RESULTS / "gnn_primary_summary.csv", index=False)
+    summary.to_csv(SUMMARY / "gnn_primary_summary.csv", index=False)
 
     erm = primary.loc[primary.method == "ERM"]
     baseline = erm.loc[
@@ -353,7 +355,7 @@ def analyze(frame: pd.DataFrame) -> None:
             }
         )
     split_effect = pd.DataFrame(split_rows)
-    split_effect.to_csv(RESULTS / "gnn_split_effects.csv", index=False)
+    split_effect.to_csv(SUMMARY / "gnn_split_effects.csv", index=False)
 
     front = primary.loc[
         (primary.split == "frontier") & primary.method.isin(["ERM", "MV-FREX"])
@@ -376,7 +378,7 @@ def analyze(frame: pd.DataFrame) -> None:
             columns=["task", "seed", "primary_metric", "ERM", "MV-FREX",
                      "erm_error", "method_error", "normalized_error_reduction"]
         )
-    method.to_csv(RESULTS / "gnn_method_effects.csv", index=False)
+    method.to_csv(SUMMARY / "gnn_method_effects.csv", index=False)
 
     payload = {}
     if not split_effect.empty:
@@ -390,7 +392,7 @@ def analyze(frame: pd.DataFrame) -> None:
         payload["mvfrex_vs_erm_frontier"] = _bootstrap_mean(
             method, "normalized_error_reduction", seed=20260713
         )
-    (RESULTS / "gnn_statistical_summary.json").write_text(
+    (SUMMARY / "gnn_statistical_summary.json").write_text(
         json.dumps(payload, indent=2), encoding="utf-8"
     )
 

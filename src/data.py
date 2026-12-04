@@ -36,8 +36,16 @@ TASKS = (
 )
 
 
-def load_cmnpd(path: str | Path = "CMNPD_1.0_calc_prop.csv") -> pd.DataFrame:
-    return pd.read_csv(path, encoding="utf-8-sig")
+def cmnpd_source_path() -> Path:
+    """Allow a root-level input to override the repository copy."""
+    legacy_path = Path("CMNPD_1.0_calc_prop.csv")
+    if legacy_path.is_file():
+        return legacy_path
+    return Path("data") / legacy_path
+
+
+def load_cmnpd(path: str | Path | None = None) -> pd.DataFrame:
+    return pd.read_csv(cmnpd_source_path() if path is None else path, encoding="utf-8-sig")
 
 
 def load_tdc_task(spec: TaskSpec, root: str | Path = "data/external") -> pd.DataFrame:

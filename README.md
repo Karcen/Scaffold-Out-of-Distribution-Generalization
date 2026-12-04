@@ -1,304 +1,73 @@
 # Structural-frontier OOD audit for ADMET models
 
-## Revised ADMET evaluation code
+[预印本（arXiv 2607.10729）](https://arxiv.org/abs/2607.10729) · [2026-11-08 修订版](revisions/2026_11_08/README_ZH.md) · [Revision reproducibility guide](revisions/2026_11_08/README.md)
 
-The code companion for **Model-dependent ADMET performance under descriptor and fingerprint frontier evaluation** is in [revisions/2026_11_08/](revisions/2026_11_08/README.md). It adds symmetric descriptor/Morgan frontiers, stronger baselines, allocation controls and conditional ranking uncertainty. The original study and files below remain available as the preceding version.
+## 研究问题
 
-The preprint version is @arXiv: https://arxiv.org/abs/2607.10729
+按分子骨架留出测试集时，模型能否泛化到训练样本支持较弱的结构区域？本项目在六项 ADMET 任务上比较骨架划分与结构前沿（frontier）划分，并检验模型表现和排序对前沿定义的敏感性。六个终点涵盖血脑屏障通透性（BBB）、人体肠道吸收（HIA）、CYP2D6、药物性肝损伤（DILI）、血浆蛋白结合率（PPBR）和水溶性。
 
-This repository reproduces a six-endpoint evaluation that contrasts an ordinary
-scaffold allocation with a label-free structural frontier. The central
-comparison fixes the 70/10/20 ratio and deterministic acyclic grouping, then
-changes only the seeded size-aware scaffold allocation versus ranking by sparse,
-physicochemically remote support.
+## 结果
 
-The recorded corpus contains 468 complete runs, 5,616 metric rows and 120 split
-manifests. The main negative result is itself part of the contribution: the
-strict matched frontier increases equally weighted primary error by 130.277%,
-whereas MV-FREX changes normalized frontier error by only +0.1595% relative to
-ERM, with a descriptive interval crossing zero.
+- **修订版。** 模型排序随终点和前沿几何变化。以 BBB 的 AUROC 点估计为例，使用 Morgan 指纹的随机森林和逻辑回归在描述符 frontier 上分别为 0.825 和 0.666，在 Morgan frontier 上分别为 0.852 和 0.862。[BBB 结果与条件区间](revisions/2026_11_08/results/figures_2026_11_08/figure1_bbb_absolute_display.csv)
+- **原版。** 在划分比例和分组规则都匹配的比较中，ERM 在结构 frontier 上的主要误差平均增加 130.3%（六终点等权，描述性 95% 区间 [52.1%, 246.0%]）。在 frontier 上，MV-FREX 相对 ERM 的误差降幅为 0.16%（[−0.43%, 0.84%]）。[统计汇总](results/summary/statistical_summary.json)
+- 原版主实验清单记录了 468 个完整运行、5,616 条指标和 120 份划分。仓库另有 27 个 Lo-Hi 和 DataSAIL 对照运行。修订包提供实验代码、方案、环境记录及部分聚合结果，随包结果支持重绘七张图。[原版运行清单](results/summary/completion_summary.json) · [修订版结果说明](revisions/2026_11_08/results/README.md)
 
----
+## 意义
 
-## Important: run everything from the project root
+不同划分会改变哪些分子进入测试集，以及类别比例或回归标签分布。分数差异因此同时反映模型表现与测试集组成，只能解释为实际评估方案之间的比较。原版区间对任务和配对种子重采样，修订版区间以已拟合模型和实际入选的测试分子或分组为条件。二分类的类别比例会影响 AUPRC 和 Brier 分数，AUROC 对类内常数重加权保持不变。CMNPD 审计单独报告模型与 Pipeline Pilot 计算标签的一致性。[分布诊断](results/summary/reviewer_endpoint_shift_decomposition_summary.csv) · [修订版实验方案](revisions/2026_11_08/docs/revision/EXPERIMENT_PROTOCOL.md)
 
-**All scripts use pure relative paths** (for example `Path("results")`,
-`Path("data/external")`). They do **not** resolve the project root from the
-script's own location. This means every command below must be executed with the
-repository root as the current working directory:
+## 方法
 
-```bash
-cd /path/to/data_and_codes   # the folder containing this README
-```
+原版严格对照采用相同的分组规则及 70/10/20 目标比例。骨架对照按组大小进行带种子的分配，frontier 则按无标签的理化距离和邻域稀疏度对分组排序。主要误差使用 1 − AUROC、1 − AUPRC 或 MAE。修订版在共用的分组和分配规则下比较理化描述符与 Morgan 指纹定义的 frontier，并加入更丰富的基线和分配对照。
 
-If you run a script from inside `scripts/` or any other sub-directory, it will
-fail with `FileNotFoundError` because the relative paths will not resolve
-correctly. The `sys.path` bootstrapping inside each script inserts `"."` (the
-current directory) so that `import src` works — again, this only succeeds when
-the current directory is the project root.
+### 文件位置
 
----
+| 路径 | 内容 |
+| --- | --- |
+| [`revisions/2026_11_08/`](revisions/2026_11_08/) | 修订版的代码、实验方案、环境和结果 |
+| [`src/`](src/) · [`scripts/`](scripts/) · [`tests/`](tests/) | 原版实现、命令行入口和测试 |
+| [`data/external/`](data/external/) · [数据来源和许可](DATA_LICENSES.md) | TDC 原始输入和来源记录。CMNPD 审计使用 `data/CMNPD_1.0_calc_prop.csv` |
+| [`results/summary/`](results/summary/) | 主实验与对照的汇总、划分诊断、敏感性分析和输入哈希 |
+| [`results/runs/`](results/runs/) · [`results/gnn_runs/`](results/gnn_runs/) | 逐次运行的配置、权重和预测，以及修订版使用的 [GNN 指标](results/gnn_metrics.csv) |
+| [`results/splits/`](results/splits/) · [`results/external_splits/`](results/external_splits/) | 内部划分清单和 Lo-Hi、DataSAIL 外部划分 |
+| [`figures/`](figures/) · [图件清单](figures/figure_manifest.json) | 原版六张图的 PDF、SVG、PNG 及作图数据。清单记录来源路径和原绘图脚本的哈希 |
 
-## Directory layout
+### 从已有结果复现原版汇总
 
-```
-data_and_codes/
-├── README.md                  This file
-├── DATA_LICENSES.md           Source versions, identifiers, hashes, redistribution terms
-├── requirements.txt           Core package version floors
-├── src/                       Importable library code (the "engine")
-│   ├── __init__.py
-│   ├── chem.py                Molecule canonicalisation, scaffolding, descriptors, featurisation
-│   ├── data.py                Dataset loading, harmonisation, task specifications, CMNPD teacher mapping
-│   ├── environments.py        Multi-view novelty environment construction (ECFP / MACCS / AtomPair / Physchem)
-│   ├── splits.py              Scaffold split and label-free frontier split with integrity assertions
-│   ├── objectives.py          ERM, V-REx-style, GroupDRO, CVaR-style, MV-FREX and ablation objectives
-│   ├── models.py              Fingerprint MLP training loop, prediction, metric evaluation helpers
-│   ├── graph_models.py        GINE graph neural network (optional review control)
-│   └── metrics.py             AUROC, AUPRC, MAE, Brier, ECE and other evaluation metrics
-├── scripts/                   Command-line entry points (see "Script reference" below)
-├── tests/                     Split-integrity and differentiability checks (pytest)
-├── data/
-│   ├── external/              Six TDC endpoint tables (.tab, CC0 1.0)
-│   └── CMNPD_1.0_calc_prop.csv  Marine natural-product teacher table (CC BY-NC-SA 4.0, not redistributed)
-├── results/                   Immutable recorded run outputs, split manifests, derived summaries
-│   ├── runs/                  Per-run directories: config.json, history.csv, model.pt, predictions.csv.gz, summary.json
-│   ├── splits/                Gzipped split manifests (task__split__seedN.csv.gz)
-│   ├── external_splits/       Lo-Hi / DataSAIL partitions and exported SMILES for external splitters
-│   ├── gnn_runs/              Graph-network control runs (isolated from the main corpus)
-│   ├── reviewer_priority1/    Post-hoc reviewer diagnostics and a dedicated README
-│   ├── sensitivity_literal_acyclic/  Literal-acyclic sensitivity re-analysis
-│   ├── metrics.csv            Long-format metric table for all runs
-│   ├── completion_summary.json
-│   ├── statistical_summary.json
-│   ├── provenance.json
-│   └── ... (per-analysis CSV/JSON summaries)
-├── figures/                   Publication figures (SVG / PDF / PNG / TIFF) and source-data traces
-│   ├── source_data/           Machine-readable plotting source data for each figure
-│   └── figure_manifest.json   Each figure's exact source tables and transformation-script SHA-256
-└── tables/                    Deterministic booktabs LaTeX tables (generated by make_tables.py)
-```
-
----
-
-## Script reference
-
-Every script lives in `scripts/` and is invoked as
-`python scripts/<name>.py` from the project root. Below is a one-line summary of
-what each one does; the module docstring inside each file has full detail.
-
-| Script | Purpose |
-|---|---|
-| `download_external_data.py` | Download the six TDC tables from Harvard Dataverse into `data/external/`. |
-| `diagnose.py` | Phase-1 data and provenance audit: molecule validity, scaffold counts, label semantics, duplicate conflicts, SHA-256 hashes. Writes `results/diagnostics.json`, `results/provenance.json`, `results/endpoint_summary.csv`, `results/external_task_summary.csv`. |
-| `run_experiments.py` | Resumable multi-seed scaffold/frontier experiment runner. Trains ERM, V-REx, GroupDRO, CVaR, MV-FREX (plus ablations and linear controls). Writes per-run outputs under `results/runs/` and aggregates `results/metrics.csv`. |
-| `analyze_results.py` | Aggregate raw runs without filtering. Computes primary summaries, paired split effects, method effects, robustness metrics, view/frontier correlations, calibration, MW-sensitivity, certificates, and bootstrap statistical summaries. |
-| `run_cmnpd_audit.py` | Audit experimental models on the CMNPD natural-product teacher domain. Quantifies structural novelty and teacher/student divergence. Requires the licensed CMNPD CSV. |
-| `analyze_reviewer_priority1.py` | Post-hoc reviewer diagnostics: prevalence/outcome standardisation, leave-one-endpoint-out sensitivity, BBB rank-reversal decomposition. Writes to `results/reviewer_priority1/`. |
-| `analyze_external_splits.py` | Compare frontier against Lo-Hi / DataSAIL hard splits over the matched control. Writes `results/external_split_effects.csv`. |
-| `export_harmonized_smiles.py` | Export each task's harmonised SMILES (pipeline order) for external splitters. Writes `results/external_splits/<TASK>__data.csv`. |
-| `make_external_splits.py` | Generate Lo-Hi and DataSAIL 70/10/20 partitions (requires Python 3.11 + `lohi_splitter` + `datasail-lite`). |
-| `run_external_splits.py` | Run ERM under externally generated Lo-Hi / DataSAIL splits, reusing the primary pipeline. |
-| `run_gnn_control.py` | Run the message-passing (GINE 3×128) capacity control on matched-scaffold and frontier splits. Requires PyG. |
-| `make_tables.py` | Generate deterministic booktabs LaTeX tables from recorded result files into `tables/`. |
-| `make_figures.py` | Generate publication figures (SVG/PDF/PNG/TIFF) and source-data traces. Writes `figures/figure_manifest.json`. |
-| `build_artifact.py` | Build a deterministic anonymous supplementary archive (`supplementary_artifact.zip`) with a SHA-256 manifest. |
-
----
-
-## Exact environment
-
-The recorded run used Python 3.13.9 on a 10-core Apple M4 CPU with 24 GB memory;
-CUDA and MPS were disabled. Core package versions are pinned in
-`requirements.txt` (version floors) and `requirements-lock.txt` (exact pins,
-if present).
+在仓库根目录运行。以下命令安装原版记录的依赖版本、执行原版测试，再根据已有运行重算汇总和 LaTeX 表格（`tables/`）。
 
 ```bash
 python3.13 -m venv .venv
 source .venv/bin/activate
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
+python -m pip install -r revisions/2026_11_08/codes/scaffold/requirements-lock.txt
+python -m pytest -q tests
+python scripts/analyze_results.py
+python scripts/make_tables.py
 ```
 
-The original aggregate training time after featurisation was 217.300 seconds
-(mean 0.464, maximum 2.062 seconds per run). Feature construction and platform
-differences add overhead.
+### 重跑原版实验与对照
 
-Optional review-control dependencies (only for `run_gnn_control.py` and
-`make_external_splits.py`):
-
-- `run_gnn_control.py` requires PyTorch Geometric. It looks for an optional
-  `.deps/` directory and appends it to `sys.path` so the pinned core NumPy is
-  not shadowed.
-- `make_external_splits.py` requires `lohi_splitter` (pip) and `datasail-lite`
-  (conda) in a Python 3.11 environment.
-
----
-
-## Input data
-
-### TDC endpoint tables (CC0 1.0)
-
-Download the six public TDC tables by stable Harvard Dataverse file ID:
+从仓库根目录执行主实验及配对对照。已有完整运行默认跳过。`--force` 会重新训练并覆盖同一运行的输出。
 
 ```bash
-python scripts/download_external_data.py
-```
-
-This writes the `.tab` files into `data/external/`. See `DATA_LICENSES.md` for
-source terms.
-
-### CMNPD (CC BY-NC-SA 4.0, not redistributed)
-
-Obtain `CMNPD_1.0_calc_prop.csv` from the official CMNPD download page and place
-it in the repository root. It is required only for diagnosis
-(`diagnose.py`) and the secondary teacher-agreement audit (`run_cmnpd_audit.py`,
-`make_figures.py` embedding figure). Its expected SHA-256 is:
-
-```text
-cdccc99060070c9ff8f56b40a206e79c05ef3c5d6c99fe3eb759422fc8a75c23
-```
-
-The primary TDC experiment and strict split claim do not depend on CMNPD.
-
----
-
-## Reproduce the recorded run corpus
-
-> **Reminder:** run every command from the repository root (the directory
-> containing this `README.md`).
-
-The first command produces the conventional 80/10/10 scaffold context, frontier
-runs, three fixed-penalty controls, MV-FREX, ablations and frontier linear
-controls. The next two commands add the ratio-matched and strict
-ratio/group-matched ERM controls. Existing complete run IDs are skipped; add
-`--force` only when an intentional full retraining is desired.
-
-```bash
-python scripts/diagnose.py
-pytest -q
 python scripts/run_experiments.py --include-ablations --include-linear-control
-python scripts/run_experiments.py \
-  --splits scaffold_matched \
-  --methods ERM \
-  --include-linear-control
-python scripts/run_experiments.py \
-  --splits scaffold_clustered_matched \
-  --methods ERM \
-  --include-linear-control
-python scripts/analyze_results.py
-python scripts/run_cmnpd_audit.py
-python scripts/make_tables.py
-MPLCONFIGDIR=.mplconfig python scripts/make_figures.py
-```
-
-`run_cmnpd_audit.py` can be omitted when the licensed CMNPD source is
-unavailable; the primary TDC experiment and strict split claim do not depend on
-it. When it is omitted, `make_figures.py` will still produce all figures except
-the CMNPD embedding/teacher-agreement panels (those require CMNPD-derived
-summaries).
-
----
-
-## Verify expected outputs
-
-After a complete reproduction:
-
-- `results/completion_summary.json` reports 468 complete runs, zero failures,
-  5,616 metric rows and 120 split manifests.
-- `results/statistical_summary.json` reports strict matched mean error inflation
-  1.3027734970, descriptive interval [0.5206630249, 2.4599215402], and
-  MV-FREX reduction 0.0015950872, interval [-0.0042921797, 0.0084388955].
-- `results/provenance.json` matches every recorded input hash.
-- `figures/figure_manifest.json` records each plot's exact source tables and the
-  transformation-script SHA-256.
-
-A lightweight integrity pass that does not retrain models:
-
-```bash
-pytest -q
-python scripts/analyze_results.py
-python scripts/make_tables.py
-MPLCONFIGDIR=.mplconfig python scripts/make_figures.py
-```
-
----
-
-## Optional: external hard-split and graph-network controls
-
-These are review-requested controls and are not required for the primary claim.
-
-```bash
-# Export harmonised SMILES, then generate Lo-Hi / DataSAIL splits (Python 3.11 env)
-python scripts/export_harmonized_smiles.py
-python scripts/make_external_splits.py            # or: python scripts/make_external_splits.py lohi
+python scripts/run_experiments.py --splits scaffold_matched --methods ERM --include-linear-control
+python scripts/run_experiments.py --splits scaffold_clustered_matched --methods ERM --include-linear-control
 python scripts/run_external_splits.py
+python scripts/analyze_results.py
 python scripts/analyze_external_splits.py
-
-# Graph-network capacity control (requires PyTorch Geometric)
-python scripts/run_gnn_control.py
 ```
 
----
+| 任务 | 命令或依赖 |
+| --- | --- |
+| 补取 TDC 输入 | `python scripts/download_external_data.py` |
+| 重建 Lo-Hi 和 DataSAIL 划分 | 先运行 `python scripts/export_harmonized_smiles.py`，再运行 `python scripts/make_external_splits.py`。后一步使用 Python 3.11、`lohi_splitter` 和 `datasail-lite` |
+| 重跑 GNN 对照 | `python scripts/run_gnn_control.py`，需要 PyTorch Geometric |
+| 核对输入及重算 CMNPD 审计 | `python scripts/diagnose.py` 生成诊断和哈希。`python scripts/run_cmnpd_audit.py` 使用主实验的特征缓存、划分与模型 |
+| 重算审稿诊断及重绘原版图 | `python scripts/analyze_reviewer_priority1.py` 用已保存的 ERM/MLP 预测重算审稿诊断，默认 20,000 次重采样。运行 `python scripts/make_figures.py` 重绘原版图，全套图需要 CMNPD 输入和各项汇总。加 `--tiff` 可导出 600 dpi TIFF |
 
-## Figures
+修订版的环境、数据准备和拟合命令见[复现指南](revisions/2026_11_08/README.md)。
 
-`make_figures.py` produces six publication figures, each in SVG, PDF, PNG and
-TIFF, plus machine-readable source-data CSVs under `figures/source_data/`:
+### 许可与引用
 
-| Figure file | Content |
-|---|---|
-| `ood_generalization_curve` | Frontier error ratios, method effects, view-disagreement heatmap |
-| `embedding_shift_pca` | TDC vs CMNPD physchem PCA, median novelty and beyond-max heatmaps |
-| `teacher_agreement_by_novelty` | Teacher agreement by novelty quintile (AUROC, MAE, Spearman) |
-| `method_ablation` | Primary/Brier/ablation gain heatmaps |
-| `bbb_sensitivity` | BBB leverage, quintile divergence, cross-stratum AUROC inversion |
-| `frontier_robustness` | GNN matched vs frontier bars, frontier vs Lo-Hi / DataSAIL inflation |
-
-`figures/figure_manifest.json` records the exact source tables and the
-`make_figures.py` SHA-256 for each figure. `figures/FIGURE_QA.md` contains
-quality-assurance notes.
-
----
-
-## Tests
-
-```bash
-pytest -q
-```
-
-- `tests/test_splits.py` — verifies scaffold and frontier splits have no
-  scaffold overlap and that the frontier split is label-free.
-- `tests/test_objectives.py` — verifies every objective is finite and
-  differentiable.
-
----
-
-## Interpretation boundaries
-
-- Classification error is 1 − AUROC or 1 − AUPRC; regression error is MAE. The
-  paper also reports a chance-adjusted CYP2D6 sensitivity and taskwise effects.
-- Bootstrap intervals resample six tasks and paired algorithmic seeds. They are
-  not population confidence intervals for all ADMET endpoints or independently
-  sampled test scaffolds.
-- V-REx-style, smooth worst-group and sample-tail CVaR-style denote the fixed
-  implementations in `src/objectives.py`, not canonical or tuned reproductions of
-  every published algorithm.
-- CMNPD annotations are legacy model outputs. All CMNPD AUROC, MAE and
-  correlation values quantify teacher agreement only.
-- Proposition 1 applies to a fixed predictor, view maps and bins evaluated on an
-  independent non-empty sample under invariant within-bin conditionals. It is
-  not a post-selection certificate for the executable minibatch regulariser.
-
----
-
-## Licence and data terms
-
-See `DATA_LICENSES.md` for full provenance, identifiers and redistribution
-terms. In summary:
-
-- TDC endpoint tables: CC0 1.0 (Harvard Dataverse, DOI 10.7910/DVN/21LKWG).
-- CMNPD: CC BY-NC-SA 4.0 — not redistributed; obtain from the official site.
-- Generated assets (splits, models, tables, figures): see `ARTIFACT_NOTICE.md`
-  where present; underlying source-data terms continue to apply where a
-  generated asset contains source identifiers, SMILES or teacher outputs.
+当前仓库采用 Academic Research and Reproducibility License（ARRL）v1.0。第三方数据沿用各自的来源条款。使用本项目时请引用预印本或软件仓库。[仓库许可](LICENSE) · [数据来源与许可](DATA_LICENSES.md)

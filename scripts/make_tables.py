@@ -9,7 +9,7 @@ from pathlib import Path
 import pandas as pd
 
 
-RESULTS = Path("results")
+SUMMARY = Path("results/summary")
 TABLES = Path("tables")
 
 
@@ -23,7 +23,7 @@ def pm(mean: float, sd: float, digits: int = 3) -> str:
 
 
 def dataset_table() -> None:
-    frame = pd.read_csv(RESULTS / "external_task_summary.csv")
+    frame = pd.read_csv(SUMMARY / "external_task_summary.csv")
     kind = {"binary": "Classification", "regression": "Regression"}
     metric = {"auroc": "AUROC $\\uparrow$", "auprc": "AUPRC $\\uparrow$", "mae": "MAE $\\downarrow$"}
     target = {
@@ -55,7 +55,7 @@ def dataset_table() -> None:
 
 
 def primary_table() -> None:
-    frame = pd.read_csv(RESULTS / "primary_summary.csv")
+    frame = pd.read_csv(SUMMARY / "primary_summary.csv")
     rows = []
     for task in ["BBB", "HIA", "CYP2D6", "DILI", "PPBR", "Solubility"]:
         subset = frame[frame.task.eq(task)]
@@ -80,7 +80,7 @@ def primary_table() -> None:
 
 
 def method_effect_table() -> None:
-    payload = json.loads((RESULTS / "statistical_summary.json").read_text(encoding="utf-8"))
+    payload = json.loads((SUMMARY / "statistical_summary.json").read_text(encoding="utf-8"))
     rows = []
     display = {
         "V-REx": "V-REx-style",
@@ -103,7 +103,7 @@ def method_effect_table() -> None:
 
 
 def ablation_table() -> None:
-    frame = pd.read_csv(RESULTS / "ablation_summary.csv")
+    frame = pd.read_csv(SUMMARY / "ablation_summary.csv")
     methods = ["ERM", "FREX-single-view", "MV-FREX-no-slope", "MV-FREX"]
     labels = ["ERM", "Single view", "No slope", "Full MV-FREX"]
     rows = []
@@ -123,7 +123,7 @@ def ablation_table() -> None:
 
 
 def cmnpd_table() -> None:
-    frame = pd.read_csv(RESULTS / "cmnpd_teacher_agreement.csv")
+    frame = pd.read_csv(SUMMARY / "cmnpd_teacher_agreement.csv")
     frame = frame[frame.method.eq("ERM")]
 
     def val(task: str, metric: str) -> float:
@@ -146,7 +146,7 @@ def cmnpd_table() -> None:
 
 
 def split_effect_table() -> None:
-    frame = pd.read_csv(RESULTS / "strict_matched_split_effects.csv")
+    frame = pd.read_csv(SUMMARY / "strict_matched_split_effects.csv")
     rows = []
     for task in ["BBB", "HIA", "CYP2D6", "DILI", "PPBR", "Solubility"]:
         block = frame[frame.task.eq(task)]
@@ -168,7 +168,7 @@ def split_effect_table() -> None:
 
 
 def split_counts_table() -> None:
-    frame = pd.read_csv(RESULTS / "split_partition_summary.csv")
+    frame = pd.read_csv(SUMMARY / "split_partition_summary.csv")
     rows = []
     labels = {
         "scaffold_clustered_matched": "Matched scaffold",
@@ -215,7 +215,7 @@ def cmnpd_mapping_table() -> None:
 
 def reviewer_shift_table() -> None:
     frame = pd.read_csv(
-        RESULTS / "reviewer_priority1" / "endpoint_shift_decomposition_summary.csv"
+        SUMMARY / "reviewer_endpoint_shift_decomposition_summary.csv"
     )
     rows = []
     for task in ["BBB", "HIA", "CYP2D6", "DILI", "PPBR", "Solubility"]:
@@ -241,12 +241,12 @@ def reviewer_shift_table() -> None:
 
 
 def gnn_control_table() -> None:
-    path = RESULTS / "gnn_primary_summary.csv"
+    path = SUMMARY / "gnn_primary_summary.csv"
     if not path.exists():
         return
     frame = pd.read_csv(path)
-    split_effect = pd.read_csv(RESULTS / "gnn_split_effects.csv")
-    method_effect = pd.read_csv(RESULTS / "gnn_method_effects.csv")
+    split_effect = pd.read_csv(SUMMARY / "gnn_split_effects.csv")
+    method_effect = pd.read_csv(SUMMARY / "gnn_method_effects.csv")
     rows = []
     for task in ["BBB", "HIA", "CYP2D6", "DILI", "PPBR", "Solubility"]:
         subset = frame.loc[frame.task == task]

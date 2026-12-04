@@ -1,11 +1,11 @@
 """Compare frontier against Lo-Hi / DataSAIL hard splits over the matched control.
 
-Reads results/metrics.csv (test partition, primary metric, ERM, MLP) and computes,
+Reads results/summary/metrics.csv (test partition, primary metric, ERM, MLP) and computes,
 per task, the relative primary-error inflation of each hard split over the
 ratio- and group-matched scaffold control (scaffold_clustered_matched):
     e = 1 - m (classification) or e = m (regression)
     inflation = (e_split - e_matched) / e_matched
-Writes results/external_split_effects.csv and a compact summary printed to stdout.
+Writes results/summary/external_split_effects.csv and prints a summary.
 """
 from __future__ import annotations
 
@@ -14,13 +14,13 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-RESULTS = Path("results")
+SUMMARY = Path("results/summary")
 BASELINE = "scaffold_clustered_matched"
 HARD = ["frontier", "lohi", "datasail"]
 
 
 def main() -> None:
-    m = pd.read_csv(RESULTS / "metrics.csv")
+    m = pd.read_csv(SUMMARY / "metrics.csv")
     m = m[(m["partition"] == "test") & (m["architecture"] == "mlp") & (m["method"] == "ERM")]
     m = m[m["metric"] == m["primary_metric"]]
 
@@ -56,7 +56,7 @@ def main() -> None:
         rows.append(row)
 
     out = pd.DataFrame(rows).sort_values("task")
-    out.to_csv(RESULTS / "external_split_effects.csv", index=False)
+    out.to_csv(SUMMARY / "external_split_effects.csv", index=False)
 
     print("Per-task relative primary-error inflation over the matched scaffold control (%):\n")
     show = out[["task", "metric", "matched_primary",
@@ -68,7 +68,7 @@ def main() -> None:
         if len(vals):
             print(f"\n{split}: mean {vals.mean():.1f}%  median {vals.median():.1f}%  "
                   f"(n_tasks={len(vals)})")
-    print(f"\nwrote {RESULTS / 'external_split_effects.csv'}")
+    print(f"\nwrote {SUMMARY / 'external_split_effects.csv'}")
 
 
 if __name__ == "__main__":

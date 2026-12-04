@@ -4,9 +4,10 @@ Final QA date: 2026-07-11
 
 ## Export contract
 
-All four figures were generated exclusively with Python/matplotlib from recorded
-source-data tables. Each has an editable SVG, vector PDF, opaque RGB TIFF at 600 dpi,
-and PNG preview at 300 dpi. Final page width is exactly 518.4 pt (7.20 in / 182.9 mm).
+The QA run covered four figures exported from the recorded source-data tables.
+The current repository uses SVG, PDF and PNG by default. Run
+`python scripts/make_figures.py --tiff` to generate the 600 dpi TIFFs described
+in this record. The audited PDF page width was 518.4 pt (7.20 in / 182.9 mm).
 
 | Figure | PDF page size | TIFF pixels | TIFF mode | SVG text nodes |
 |---|---:|---:|---:|---:|

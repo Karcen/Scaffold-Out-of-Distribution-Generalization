@@ -33,6 +33,7 @@ from src.models import FingerprintMLP
 
 
 RESULTS = Path("results")
+SUMMARY = RESULTS / "summary"
 CACHE = Path("cache")
 
 
@@ -100,7 +101,7 @@ def agreement_metrics(task: str, teacher: np.ndarray, prediction: np.ndarray) ->
 
 
 def main() -> None:
-    cmnpd = load_cmnpd(Path("CMNPD_1.0_calc_prop.csv"))
+    cmnpd = load_cmnpd()
     cmnpd_views = cmnpd_feature_cache(cmnpd)
     prediction_blocks = []
     metric_rows = []
@@ -279,20 +280,21 @@ def main() -> None:
             block[f"environment_{view}"] = cmnpd_groups[view_index]
         prediction_blocks.append(block)
 
-    pd.DataFrame(metric_rows).to_csv(RESULTS / "cmnpd_teacher_agreement.csv", index=False)
-    pd.DataFrame(stratum_rows).to_csv(RESULTS / "cmnpd_teacher_agreement_by_novelty.csv", index=False)
+    SUMMARY.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame(metric_rows).to_csv(SUMMARY / "cmnpd_teacher_agreement.csv", index=False)
+    pd.DataFrame(stratum_rows).to_csv(SUMMARY / "cmnpd_teacher_agreement_by_novelty.csv", index=False)
     pd.DataFrame(seed_stratum_rows).to_csv(
-        RESULTS / "cmnpd_teacher_agreement_by_novelty_seed.csv", index=False
+        SUMMARY / "cmnpd_teacher_agreement_by_novelty_seed.csv", index=False
     )
-    pd.DataFrame(shift_rows).to_csv(RESULTS / "cmnpd_shift_summary.csv", index=False)
+    pd.DataFrame(shift_rows).to_csv(SUMMARY / "cmnpd_shift_summary.csv", index=False)
     pd.DataFrame(coverage_rows).to_csv(
-        RESULTS / "cmnpd_teacher_coverage_by_novelty.csv", index=False
+        SUMMARY / "cmnpd_teacher_coverage_by_novelty.csv", index=False
     )
     pd.DataFrame(bootstrap_rows).to_csv(
-        RESULTS / "cmnpd_teacher_agreement_compound_bootstrap.csv", index=False
+        SUMMARY / "cmnpd_teacher_agreement_compound_bootstrap.csv", index=False
     )
     pd.concat(prediction_blocks, ignore_index=True).to_csv(
-        RESULTS / "cmnpd_audit_predictions.csv.gz", index=False, compression="gzip"
+        SUMMARY / "cmnpd_audit_predictions.csv.gz", index=False, compression="gzip"
     )
     print(pd.DataFrame(metric_rows).to_string(index=False))
     print(pd.DataFrame(shift_rows).to_string(index=False))

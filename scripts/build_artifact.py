@@ -43,6 +43,7 @@ INCLUDE_TREES = {
     "tests",
 }
 EXCLUDED_RELATIVE = {
+    "results/summary/cmnpd_audit_predictions.csv.gz",
     "results/cmnpd_audit_predictions.csv.gz",
 }
 EXCLUDED_PARTS = {

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from hashlib import sha256
+import argparse
 import json
 from pathlib import Path
 import sys
@@ -27,7 +28,7 @@ from src.chem import descriptor_vector
 from src.data import TASKS, load_cmnpd, load_tdc_task
 
 
-RESULTS = Path("results")
+SUMMARY = Path("results/summary")
 FIGURES = Path("figures")
 SOURCE = FIGURES / "source_data"
 
@@ -92,23 +93,24 @@ def panel_label(ax, label: str, x: float = -0.10, y: float = 1.04) -> None:
     ax.text(x, y, label, transform=ax.transAxes, fontweight="bold", fontsize=9.5, va="bottom")
 
 
-def save_bundle(fig: plt.Figure, name: str) -> None:
+def save_bundle(fig: plt.Figure, name: str, *, include_tiff: bool = False) -> None:
     FIGURES.mkdir(parents=True, exist_ok=True)
     fig.savefig(FIGURES / f"{name}.svg")
     fig.savefig(FIGURES / f"{name}.pdf")
     fig.savefig(FIGURES / f"{name}.png", dpi=300)
-    tiff_path = FIGURES / f"{name}.tiff"
-    fig.savefig(
-        tiff_path,
-        dpi=600,
-        pil_kwargs={"compression": "tiff_lzw"},
-    )
-    # Submission portals are more reliable with opaque RGB TIFFs than RGBA.
-    with Image.open(tiff_path) as image:
-        if image.mode == "RGBA":
-            background = Image.new("RGB", image.size, "white")
-            background.paste(image, mask=image.getchannel("A"))
-            background.save(tiff_path, dpi=(600, 600), compression="tiff_lzw")
+    if include_tiff:
+        tiff_path = FIGURES / f"{name}.tiff"
+        fig.savefig(
+            tiff_path,
+            dpi=600,
+            pil_kwargs={"compression": "tiff_lzw"},
+        )
+        # Submission portals are more reliable with opaque RGB TIFFs than RGBA.
+        with Image.open(tiff_path) as image:
+            if image.mode == "RGBA":
+                background = Image.new("RGB", image.size, "white")
+                background.paste(image, mask=image.getchannel("A"))
+                background.save(tiff_path, dpi=(600, 600), compression="tiff_lzw")
     plt.close(fig)
 
 
@@ -140,8 +142,9 @@ def vector_heatmap(ax, matrix: np.ndarray, **kwargs):
     return image
 
 
-def figure_ood_generalization() -> dict:
-    split = pd.read_csv(RESULTS / "strict_matched_split_effects.csv")
+def figure_ood_generalization(*, include_tiff: bool = False) -> dict:
+    split_path = SUMMARY / "strict_matched_split_effects.csv"
+    split = pd.read_csv(split_path)
     split["error_ratio"] = 1.0 + split["relative_error_inflation"]
     split["log2_error_ratio"] = np.log2(split["error_ratio"].clip(lower=1e-6))
     split_summary = (
@@ -152,7 +155,8 @@ def figure_ood_generalization() -> dict:
     split_summary = split_summary.sort_values("task")
     split_summary.to_csv(SOURCE / "figure1_split_error_ratio.csv", index=False)
 
-    stats = json.loads((RESULTS / "statistical_summary.json").read_text())
+    stats_path = SUMMARY / "statistical_summary.json"
+    stats = json.loads((stats_path).read_text())
     method_rows = []
     for method in METHOD_ORDER:
         record = stats["methods_vs_erm_frontier"][method]
@@ -167,7 +171,8 @@ def figure_ood_generalization() -> dict:
     method_frame = pd.DataFrame(method_rows)
     method_frame.to_csv(SOURCE / "figure1_method_effects.csv", index=False)
 
-    corr = pd.read_csv(RESULTS / "view_novelty_correlations.csv")
+    correlations_path = SUMMARY / "view_novelty_correlations.csv"
+    corr = pd.read_csv(correlations_path)
     corr_matrix = np.eye(len(VIEW_ORDER))
     for row in corr.groupby(["view_a", "view_b"])["spearman"].mean().reset_index().itertuples():
         left, right = VIEW_ORDER.index(row.view_a), VIEW_ORDER.index(row.view_b)
@@ -230,8 +235,11 @@ def figure_ood_generalization() -> dict:
     panel_label(ax_c, "c")
 
     fig.subplots_adjust(left=0.10, right=0.96, bottom=0.12, top=0.93)
-    save_bundle(fig, "ood_generalization_curve")
-    return {"name": "ood_generalization_curve", "sources": ["results/strict_matched_split_effects.csv", "results/statistical_summary.json", "results/view_novelty_correlations.csv"]}
+    save_bundle(fig, "ood_generalization_curve", include_tiff=include_tiff)
+    return {
+        "name": "ood_generalization_curve",
+        "sources": [split_path.as_posix(), stats_path.as_posix(), correlations_path.as_posix()],
+    }
 
 
 def confidence_ellipse(ax, points: np.ndarray, color: str) -> None:
@@ -245,13 +253,13 @@ def confidence_ellipse(ax, points: np.ndarray, color: str) -> None:
     ax.add_patch(ellipse)
 
 
-def figure_embedding_shift() -> dict:
+def figure_embedding_shift(*, include_tiff: bool = False) -> dict:
     rng = np.random.default_rng(20260711)
     tdc_smiles = []
     for spec in TASKS:
         tdc_smiles.extend(load_tdc_task(spec, Path("data/external"))["smiles"].tolist())
     tdc_smiles = np.asarray(sorted(set(tdc_smiles)), dtype=str)
-    cmnpd = load_cmnpd(Path("CMNPD_1.0_calc_prop.csv"))
+    cmnpd = load_cmnpd()
     cmnpd_smiles = cmnpd["SMILES"].astype(str).to_numpy()
     tdc_pick = rng.choice(len(tdc_smiles), size=min(6000, len(tdc_smiles)), replace=False)
     cmnpd_pick = rng.choice(len(cmnpd_smiles), size=6000, replace=False)
@@ -263,9 +271,11 @@ def figure_embedding_shift() -> dict:
     pca = PCA(n_components=2, random_state=20260711)
     embedding = pca.fit_transform(scaled)
     pca_frame = pd.DataFrame({"pc1": embedding[:, 0], "pc2": embedding[:, 1], "source": labels})
-    pca_frame.to_csv(SOURCE / "figure2_physchem_pca_points.csv", index=False)
+    pca_path = SOURCE / "figure2_physchem_pca_points.csv"
+    pca_frame.to_csv(pca_path, index=False)
 
-    shift = pd.read_csv(RESULTS / "cmnpd_shift_summary.csv")
+    shift_path = SUMMARY / "cmnpd_shift_summary.csv"
+    shift = pd.read_csv(shift_path)
     median_matrix = shift.pivot(index="task", columns="view", values="cmnpd_median").reindex(index=TASK_ORDER, columns=VIEW_ORDER).to_numpy()
     beyond_matrix = 100 * shift.pivot(index="task", columns="view", values="cmnpd_fraction_beyond_train_max").reindex(index=TASK_ORDER, columns=VIEW_ORDER).to_numpy()
     shift.to_csv(SOURCE / "figure2_shift_summary.csv", index=False)
@@ -321,19 +331,23 @@ def figure_embedding_shift() -> dict:
     panel_label(ax_c, "c")
 
     fig.subplots_adjust(left=0.08, right=0.91, bottom=0.11, top=0.93)
-    save_bundle(fig, "embedding_shift_pca")
-    return {"name": "embedding_shift_pca", "sources": ["results/cmnpd_shift_summary.csv", "figures/source_data/figure2_physchem_pca_points.csv"]}
+    save_bundle(fig, "embedding_shift_pca", include_tiff=include_tiff)
+    return {
+        "name": "embedding_shift_pca",
+        "sources": [shift_path.as_posix(), pca_path.as_posix()],
+    }
 
 
-def figure_teacher_agreement() -> dict:
-    seed_data = pd.read_csv(RESULTS / "cmnpd_teacher_agreement_by_novelty_seed.csv")
+def figure_teacher_agreement(*, include_tiff: bool = False) -> dict:
+    seed_path = SUMMARY / "cmnpd_teacher_agreement_by_novelty_seed.csv"
+    seed_data = pd.read_csv(seed_path)
     seed_data = seed_data.loc[seed_data["method"] == "ERM"]
     seed_data.to_csv(SOURCE / "figure3_teacher_agreement_by_seed.csv", index=False)
-    coverage = pd.read_csv(RESULTS / "cmnpd_teacher_coverage_by_novelty.csv")
+    coverage_path = SUMMARY / "cmnpd_teacher_coverage_by_novelty.csv"
+    coverage = pd.read_csv(coverage_path)
     coverage.to_csv(SOURCE / "figure3_teacher_coverage.csv", index=False)
-    compound_bootstrap = pd.read_csv(
-        RESULTS / "cmnpd_teacher_agreement_compound_bootstrap.csv"
-    )
+    bootstrap_path = SUMMARY / "cmnpd_teacher_agreement_compound_bootstrap.csv"
+    compound_bootstrap = pd.read_csv(bootstrap_path)
     compound_bootstrap.to_csv(
         SOURCE / "figure3_teacher_compound_bootstrap.csv", index=False
     )
@@ -435,13 +449,13 @@ def figure_teacher_agreement() -> dict:
     panel_label(ax_d, "d")
 
     fig.text(0.995, 0.01, "CMNPD values are legacy model outputs; agreement is not biological accuracy.", ha="right", va="bottom", fontsize=7, color="#606060")
-    save_bundle(fig, "teacher_agreement_by_novelty")
+    save_bundle(fig, "teacher_agreement_by_novelty", include_tiff=include_tiff)
     return {
         "name": "teacher_agreement_by_novelty",
         "sources": [
-            "results/cmnpd_teacher_agreement_by_novelty_seed.csv",
-            "results/cmnpd_teacher_coverage_by_novelty.csv",
-            "results/cmnpd_teacher_agreement_compound_bootstrap.csv",
+            seed_path.as_posix(),
+            coverage_path.as_posix(),
+            bootstrap_path.as_posix(),
         ],
     }
 
@@ -456,10 +470,12 @@ def gain_matrix(frame: pd.DataFrame, methods: list[str]) -> np.ndarray:
     return matrix
 
 
-def figure_method_ablation() -> dict:
-    effects = pd.read_csv(RESULTS / "method_effects.csv")
+def figure_method_ablation(*, include_tiff: bool = False) -> dict:
+    effects_path = SUMMARY / "method_effects.csv"
+    effects = pd.read_csv(effects_path)
     primary_matrix = gain_matrix(effects, METHOD_ORDER)
-    calibration = pd.read_csv(RESULTS / "calibration_summary.csv")
+    calibration_path = SUMMARY / "calibration_summary.csv"
+    calibration = pd.read_csv(calibration_path)
     brier = calibration.loc[(calibration["split"] == "frontier") & (calibration["metric"] == "brier")]
     binary_tasks = ["BBB", "HIA", "CYP2D6", "DILI"]
     cal_matrix = np.full((len(binary_tasks), len(METHOD_ORDER)), np.nan)
@@ -469,7 +485,8 @@ def figure_method_ablation() -> dict:
             value = float(brier.loc[(brier["task"] == task) & (brier["method"] == method), "mean"].iloc[0])
             cal_matrix[row_index, column_index] = 100 * (erm - value) / erm
 
-    ablation = pd.read_csv(RESULTS / "ablation_summary.csv")
+    ablation_path = SUMMARY / "ablation_summary.csv"
+    ablation = pd.read_csv(ablation_path)
     ablation_methods = ["FREX-single-view", "MV-FREX-no-slope", "MV-FREX"]
     ablation_matrix = np.full((len(TASK_ORDER), len(ablation_methods)), np.nan)
     for row_index, task in enumerate(TASK_ORDER):
@@ -515,15 +532,17 @@ def figure_method_ablation() -> dict:
         cbar.ax.tick_params(labelsize=6.2)
         panel_label(ax, label)
     fig.subplots_adjust(left=0.08, right=0.93, bottom=0.20, top=0.90, wspace=0.62)
-    save_bundle(fig, "method_ablation")
-    return {"name": "method_ablation", "sources": ["results/method_effects.csv", "results/calibration_summary.csv", "results/ablation_summary.csv"]}
+    save_bundle(fig, "method_ablation", include_tiff=include_tiff)
+    return {
+        "name": "method_ablation",
+        "sources": [effects_path.as_posix(), calibration_path.as_posix(), ablation_path.as_posix()],
+    }
 
 
-def figure_bbb_sensitivity() -> dict:
+def figure_bbb_sensitivity(*, include_tiff: bool = False) -> dict:
     """Show endpoint leverage and diagnose the BBB rank reversal."""
 
-    review = RESULTS / "reviewer_priority1"
-    leave_one_out = pd.read_csv(review / "leave_one_endpoint_out.csv")
+    leave_one_out = pd.read_csv(SUMMARY / "reviewer_leave_one_endpoint_out.csv")
     selected = leave_one_out.loc[
         leave_one_out["omitted_task"].isin(["NONE", "BBB"])
     ].copy()
@@ -532,9 +551,9 @@ def figure_bbb_sensitivity() -> dict:
     )
     selected.to_csv(SOURCE / "figure5_leave_bbb_out.csv", index=False)
 
-    quintiles = pd.read_csv(review / "bbb_frontier_quintiles.csv")
+    quintiles = pd.read_csv(SUMMARY / "reviewer_bbb_frontier_quintiles.csv")
     quintiles.to_csv(SOURCE / "figure5_bbb_frontier_quintiles.csv", index=False)
-    rank = json.loads((review / "bbb_rank_reversal.json").read_text(encoding="utf-8"))
+    rank = json.loads((SUMMARY / "reviewer_bbb_rank_reversal.json").read_text(encoding="utf-8"))
     rank_frame = pd.DataFrame(
         [
             {"comparison": "Overall", "auroc": rank["ensemble_auroc"]},
@@ -609,13 +628,13 @@ def figure_bbb_sensitivity() -> dict:
     panel_label(ax_c, "c", x=-0.19)
 
     fig.subplots_adjust(left=0.13, right=0.99, bottom=0.23, top=0.86, wspace=0.52)
-    save_bundle(fig, "bbb_sensitivity")
+    save_bundle(fig, "bbb_sensitivity", include_tiff=include_tiff)
     return {
         "name": "bbb_sensitivity",
         "sources": [
-            "results/reviewer_priority1/leave_one_endpoint_out.csv",
-            "results/reviewer_priority1/bbb_frontier_quintiles.csv",
-            "results/reviewer_priority1/bbb_rank_reversal.json",
+            "results/summary/reviewer_leave_one_endpoint_out.csv",
+            "results/summary/reviewer_bbb_frontier_quintiles.csv",
+            "results/summary/reviewer_bbb_rank_reversal.json",
         ],
     }
 
@@ -624,10 +643,11 @@ def file_hash(path: Path) -> str:
     return sha256(path.read_bytes()).hexdigest()
 
 
-def figure_frontier_robustness() -> dict:
+def figure_frontier_robustness(*, include_tiff: bool = False) -> dict:
     """Frontier gap survives a graph encoder and exceeds published hard splits."""
 
-    gnn = pd.read_csv(RESULTS / "gnn_primary_summary.csv")
+    gnn_path = SUMMARY / "gnn_primary_summary.csv"
+    gnn = pd.read_csv(gnn_path)
     gnn_erm = gnn[gnn["method"] == "ERM"]
     gnn_tasks = ["BBB", "HIA", "CYP2D6", "DILI"]
     matched, frontier = [], []
@@ -639,7 +659,8 @@ def figure_frontier_robustness() -> dict:
     gnn_frame = pd.DataFrame({"task": gnn_tasks, "matched": matched, "frontier": frontier})
     gnn_frame.to_csv(SOURCE / "figure3_gnn_primary.csv", index=False)
 
-    effects = pd.read_csv(RESULTS / "external_split_effects.csv").set_index("task")
+    effects_path = SUMMARY / "external_split_effects.csv"
+    effects = pd.read_csv(effects_path).set_index("task")
     cross_tasks = [t for t in TASK_ORDER if t in effects.index]
     cross = effects.loc[cross_tasks, ["frontier_inflation_pct", "lohi_inflation_pct", "datasail_inflation_pct"]]
     cross.to_csv(SOURCE / "figure3_cross_split.csv")
@@ -688,24 +709,31 @@ def figure_frontier_robustness() -> dict:
     panel_label(ax_b, "b", x=-0.13)
 
     fig.subplots_adjust(left=0.09, right=0.99, bottom=0.20, top=0.87, wspace=0.34)
-    save_bundle(fig, "frontier_robustness")
+    save_bundle(fig, "frontier_robustness", include_tiff=include_tiff)
     return {
         "name": "frontier_robustness",
-        "sources": ["results/gnn_primary_summary.csv", "results/external_split_effects.csv"],
+        "sources": [gnn_path.as_posix(), effects_path.as_posix()],
     }
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--tiff", action="store_true", help="Also export 600 dpi TIFF files.")
+    args = parser.parse_args()
+    formats = ["svg", "pdf", "png"]
+    if args.tiff:
+        formats.append("tiff")
+
     apply_style()
     FIGURES.mkdir(parents=True, exist_ok=True)
     SOURCE.mkdir(parents=True, exist_ok=True)
     artifacts = [
-        figure_ood_generalization(),
-        figure_embedding_shift(),
-        figure_teacher_agreement(),
-        figure_method_ablation(),
-        figure_bbb_sensitivity(),
-        figure_frontier_robustness(),
+        figure_ood_generalization(include_tiff=args.tiff),
+        figure_embedding_shift(include_tiff=args.tiff),
+        figure_teacher_agreement(include_tiff=args.tiff),
+        figure_method_ablation(include_tiff=args.tiff),
+        figure_bbb_sensitivity(include_tiff=args.tiff),
+        figure_frontier_robustness(include_tiff=args.tiff),
     ]
     script_hash = file_hash(Path("scripts/make_figures.py"))
     manifest = []
@@ -734,7 +762,7 @@ def main() -> None:
                 "caption_claim": claims[artifact["name"]],
                 "supported_manuscript_claims": [claims[artifact["name"]]],
                 "limitations": limitations[artifact["name"]],
-                "exports": [f"figures/{artifact['name']}.{ext}" for ext in ["svg", "pdf", "tiff", "png"]],
+                "exports": [f"figures/{artifact['name']}.{ext}" for ext in formats],
             }
         )
     (FIGURES / "figure_manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")

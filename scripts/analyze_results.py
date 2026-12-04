@@ -20,6 +20,7 @@ from src.metrics import evaluate
 
 
 RESULTS = Path("results")
+SUMMARY = RESULTS / "summary"
 MAIN_METHODS = ["ERM", "V-REx", "GroupDRO", "CVaR", "MV-FREX"]
 HIGHER_IS_BETTER = {"auroc", "auprc", "balanced_accuracy", "f1", "mcc", "spearman", "r2"}
 
@@ -34,7 +35,7 @@ def primary_table(metrics: pd.DataFrame) -> pd.DataFrame:
         primary.groupby(["task", "kind", "primary_metric", "split", "method"], as_index=False)
         .agg(mean=("value", "mean"), sd=("value", "std"), n=("value", "count"))
     )
-    grouped.to_csv(RESULTS / "primary_summary.csv", index=False)
+    grouped.to_csv(SUMMARY / "primary_summary.csv", index=False)
     return primary
 
 
@@ -106,7 +107,7 @@ def paired_split_effects(
             }
         )
     out = pd.DataFrame(rows)
-    out.to_csv(RESULTS / output_name, index=False)
+    out.to_csv(SUMMARY / output_name, index=False)
     return out
 
 
@@ -154,7 +155,7 @@ def method_effects(primary: pd.DataFrame) -> pd.DataFrame:
                 }
             )
     out = pd.DataFrame(rows)
-    out.to_csv(RESULTS / "method_effects.csv", index=False)
+    out.to_csv(SUMMARY / "method_effects.csv", index=False)
     return out
 
 
@@ -203,7 +204,7 @@ def robustness_metrics() -> pd.DataFrame:
             }
         )
     out = pd.DataFrame(rows)
-    out.to_csv(RESULTS / "robustness_metrics.csv", index=False)
+    out.to_csv(SUMMARY / "robustness_metrics.csv", index=False)
     return out
 
 
@@ -217,7 +218,7 @@ def view_correlations() -> pd.DataFrame:
             rho = spearmanr(test[f"novelty_{left}"], test[f"novelty_{right}"]).statistic
             rows.append({"task": task, "view_a": left, "view_b": right, "spearman": rho, "n": len(test)})
     out = pd.DataFrame(rows)
-    out.to_csv(RESULTS / "view_novelty_correlations.csv", index=False)
+    out.to_csv(SUMMARY / "view_novelty_correlations.csv", index=False)
     return out
 
 
@@ -235,7 +236,7 @@ def frontier_correlations() -> pd.DataFrame:
                 rho = spearmanr(frame["frontier_score"], descriptors[:, index]).statistic
             rows.append({"task": task, "descriptor": name, "spearman": rho, "n": len(frame)})
     out = pd.DataFrame(rows)
-    out.to_csv(RESULTS / "frontier_correlations.csv", index=False)
+    out.to_csv(SUMMARY / "frontier_correlations.csv", index=False)
     return out
 
 
@@ -250,7 +251,7 @@ def auxiliary_summaries(metrics: pd.DataFrame) -> None:
     (
         ablation.groupby(["task", "primary_metric", "method"], as_index=False)
         .agg(mean=("value", "mean"), sd=("value", "std"), n=("value", "count"))
-        .to_csv(RESULTS / "ablation_summary.csv", index=False)
+        .to_csv(SUMMARY / "ablation_summary.csv", index=False)
     )
     linear = test.loc[
         test["split"].isin(["frontier", "scaffold_matched", "scaffold_clustered_matched"])
@@ -260,7 +261,7 @@ def auxiliary_summaries(metrics: pd.DataFrame) -> None:
     (
         linear.groupby(["task", "primary_metric", "split", "architecture", "method"], as_index=False)
         .agg(mean=("value", "mean"), sd=("value", "std"), n=("value", "count"))
-        .to_csv(RESULTS / "linear_control_summary.csv", index=False)
+        .to_csv(SUMMARY / "linear_control_summary.csv", index=False)
     )
     calibration = metrics.loc[
         (metrics["partition"] == "test")
@@ -271,7 +272,7 @@ def auxiliary_summaries(metrics: pd.DataFrame) -> None:
     (
         calibration.groupby(["task", "split", "method", "metric"], as_index=False)
         .agg(mean=("value", "mean"), sd=("value", "std"), n=("value", "count"))
-        .to_csv(RESULTS / "calibration_summary.csv", index=False)
+        .to_csv(SUMMARY / "calibration_summary.csv", index=False)
     )
 
 
@@ -291,7 +292,7 @@ def split_label_summary() -> pd.DataFrame:
             }
             rows.append(row)
     out = pd.DataFrame(rows)
-    out.to_csv(RESULTS / "split_label_summary.csv", index=False)
+    out.to_csv(SUMMARY / "split_label_summary.csv", index=False)
     return out
 
 
@@ -313,7 +314,7 @@ def split_partition_summary() -> pd.DataFrame:
                 }
             )
     out = pd.DataFrame(rows)
-    out.to_csv(RESULTS / "split_partition_summary.csv", index=False)
+    out.to_csv(SUMMARY / "split_partition_summary.csv", index=False)
     return out
 
 
@@ -336,7 +337,7 @@ def completion_summary(metrics: pd.DataFrame) -> dict:
         "elapsed_seconds_mean": float(elapsed.mean()),
         "elapsed_seconds_max": float(elapsed.max()),
     }
-    (RESULTS / "completion_summary.json").write_text(
+    (SUMMARY / "completion_summary.json").write_text(
         json.dumps(payload, indent=2), encoding="utf-8"
     )
     return payload
@@ -382,7 +383,7 @@ def mw_sensitivity_metrics() -> pd.DataFrame:
                 }
             )
     out = pd.DataFrame(rows)
-    out.to_csv(RESULTS / "mw_le_1000_sensitivity_metrics.csv", index=False)
+    out.to_csv(SUMMARY / "mw_le_1000_sensitivity_metrics.csv", index=False)
     return out
 
 
@@ -405,7 +406,7 @@ def certificate_summary() -> pd.DataFrame:
             }
         )
     out = pd.DataFrame(rows)
-    out.to_csv(RESULTS / "certificate_summary.csv", index=False)
+    out.to_csv(SUMMARY / "certificate_summary.csv", index=False)
     return out
 
 
@@ -502,12 +503,12 @@ def statistical_summary(
     pivot = main.pivot_table(index=["task", "seed"], columns="method", values="worst_view_bin_error").dropna().reset_index()
     pivot["reduction"] = (pivot["ERM"] - pivot["MV-FREX"]) / pivot["ERM"].clip(lower=1e-8)
     summary["mvfrex_worst_view_bin_error_reduction"] = bootstrap_mean(pivot, "reduction", rng)
-    (RESULTS / "statistical_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    (SUMMARY / "statistical_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     return summary
 
 
 def main() -> None:
-    metrics = pd.read_csv(RESULTS / "metrics.csv")
+    metrics = pd.read_csv(SUMMARY / "metrics.csv")
     auxiliary_summaries(metrics)
     split_label_summary()
     split_partition_summary()
@@ -561,7 +562,7 @@ def main() -> None:
         method_effect,
         robust,
     )
-    print((RESULTS / "primary_summary.csv").read_text())
+    print((SUMMARY / "primary_summary.csv").read_text())
     print(json.dumps(summary, indent=2))
 
 

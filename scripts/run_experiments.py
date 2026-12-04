@@ -27,6 +27,7 @@ from src.splits import assert_split_integrity, frontier_split, scaffold_split
 
 
 RESULTS = Path("results")
+SUMMARY = RESULTS / "summary"
 CACHE = Path("cache")
 RUNS = RESULTS / "runs"
 SPLITS = RESULTS / "splits"
@@ -315,8 +316,8 @@ def rebuild_metrics() -> pd.DataFrame:
                     }
                 )
     metrics = pd.DataFrame(rows)
-    RESULTS.mkdir(parents=True, exist_ok=True)
-    metrics.to_csv(RESULTS / "metrics.csv", index=False)
+    SUMMARY.mkdir(parents=True, exist_ok=True)
+    metrics.to_csv(SUMMARY / "metrics.csv", index=False)
     return metrics
 
 
@@ -389,7 +390,7 @@ def main() -> None:
                         )
                 rebuild_metrics()
     metrics = rebuild_metrics()
-    print(f"wrote {RESULTS / 'metrics.csv'} with {len(metrics):,} metric rows", flush=True)
+    print(f"wrote {SUMMARY / 'metrics.csv'} with {len(metrics):,} metric rows", flush=True)
 
 
 if __name__ == "__main__":

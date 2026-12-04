@@ -20,10 +20,10 @@ if "." not in sys.path:
     sys.path.insert(0, ".")
 
 from src.chem import audit_molecule
-from src.data import TASKS, load_cmnpd, load_tdc_task
+from src.data import TASKS, cmnpd_source_path, load_cmnpd, load_tdc_task
 
 
-RESULTS = Path("results")
+SUMMARY = Path("results/summary")
 RETRIEVED = "2026-07-11"
 TDC_DOI = "10.7910/DVN/21LKWG"
 TDC_VERSION = "105.0"
@@ -76,8 +76,8 @@ def endpoint_rows(df: pd.DataFrame) -> list[dict]:
 
 
 def main() -> None:
-    RESULTS.mkdir(parents=True, exist_ok=True)
-    cmnpd_path = Path("CMNPD_1.0_calc_prop.csv")
+    SUMMARY.mkdir(parents=True, exist_ok=True)
+    cmnpd_path = cmnpd_source_path()
     df = load_cmnpd(cmnpd_path)
     audits = [audit_molecule(smiles) for smiles in df["SMILES"]]
     scaffolds = pd.Series([audit.scaffold for audit in audits])
@@ -139,12 +139,12 @@ def main() -> None:
             "torch": torch.__version__,
         },
     }
-    (RESULTS / "diagnostics.json").write_text(json.dumps(diagnostics, indent=2), encoding="utf-8")
-    pd.DataFrame(endpoint_rows(df)).to_csv(RESULTS / "endpoint_summary.csv", index=False)
+    (SUMMARY / "diagnostics.json").write_text(json.dumps(diagnostics, indent=2), encoding="utf-8")
+    pd.DataFrame(endpoint_rows(df)).to_csv(SUMMARY / "endpoint_summary.csv", index=False)
 
     task_rows = []
     provenance = {
-        "CMNPD_1.0_calc_prop.csv": {
+        str(cmnpd_path): {
             "sha256": file_hash(cmnpd_path),
             "source": "https://docs.cmnpd.org/downloads",
             "admet_documentation": "https://docs.cmnpd.org/frequently-asked-questions/parameter-questions",
@@ -178,8 +178,8 @@ def main() -> None:
             "license": "CC0 1.0",
             "tdc_name": spec.tdc_task,
         }
-    pd.DataFrame(task_rows).to_csv(RESULTS / "external_task_summary.csv", index=False)
-    (RESULTS / "provenance.json").write_text(json.dumps(provenance, indent=2), encoding="utf-8")
+    pd.DataFrame(task_rows).to_csv(SUMMARY / "external_task_summary.csv", index=False)
+    (SUMMARY / "provenance.json").write_text(json.dumps(provenance, indent=2), encoding="utf-8")
     print(json.dumps(diagnostics, indent=2))
     print(pd.DataFrame(task_rows).to_string(index=False))
 
